@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="{{url_for('static', filename='style.css')}}" />
+    <title>HashiCorp Vault Demo - Key & Secrets Management</title>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>🔐 HashiCorp Vault Demo</h1>
+        <p>Key & Secrets Management + Encryption-as-a-Service</p>
+      </header>
+
+      <div class="content">
+        <!-- Part 5.A: API Key Management -->
+        <div class="section">
+          <h2>
+            Part 5.A: API Key Management
+            <span class="info-badge">Runtime Fetch</span>
+          </h2>
+          <p class="section-description">
+            Deze functie haalt een API key op uit HashiCorp Vault tijdens
+            runtime (niet persistent opgeslagen) en gebruikt deze om een externe
+            API aan te roepen.
+          </p>
+          <button onclick="getInformation()" id="btnGetInfo">
+            Get Information
+          </button>
+          <div id="result-api" class="result-box"></div>
+        </div>
+
+        <!-- Part 5.B: Encryption as a Service -->
+        <div class="section">
+          <h2>
+            Part 5.B: Encryption as a Service
+            <span class="info-badge">Transit Engine</span>
+          </h2>
+          <p class="section-description">
+            Versleutel tekst met HashiCorp Vault's Transit engine. De encryptie
+            gebeurt server-side, je applicatie krijgt alleen de ciphertext
+            terug.
+          </p>
+          <input
+            type="text"
+            id="textInput"
+            placeholder="Voer tekst in om te versleutelen..."
+            value="Hello, this is a secret message!"
+          />
+          <div class="button-group">
+            <button onclick="encryptText()" id="btnEncrypt">🔒 Encrypt</button>
+            <button
+              onclick="decryptText()"
+              id="btnDecrypt"
+              style="
+                background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+              "
+            >
+              🔓 Decrypt
+            </button>
+          </div>
+          <div id="result-encrypt" class="result-box"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let lastCiphertext = "";
+
+      // Part 5.A: Get Information van externe API
+      function getInformation() {
+        const btn = document.getElementById("btnGetInfo");
+        const resultDiv = document.getElementById("result-api");
+
+        // Toon loading state
+        btn.innerHTML = 'Loading <span class="loading"></span>';
+        btn.disabled = true;
+
+        fetch("/get-info")
+          .then((response) => response.json())
+          .then((data) => {
+            resultDiv.classList.add("show");
+
+            if (data.success) {
+              resultDiv.innerHTML = `
+                            <h3 class="success">✓ Success!</h3>
+                            <p><strong>API Key:</strong> ${
+                              data.api_key_prefix
+                            } (retrieved from Vault at runtime)</p>
+                            <p><strong>Response van API:</strong></p>
+                            <pre>${JSON.stringify(data.articles, null, 2)}</pre>
+                        `;
+            } else {
+              resultDiv.innerHTML = `
+                            <h3 class="error">✗ Error</h3>
+                            <p>${data.error}</p>
+                        `;
+            }
+          })
+          .catch((error) => {
+            resultDiv.classList.add("show");
+            resultDiv.innerHTML = `
+                        <h3 class="error">✗ Error</h3>
+                        <p>Network error: ${error.message}</p>
+                    `;
+          })
+          .finally(() => {
+            btn.innerHTML = "Get Information";
+            btn.disabled = false;
+          });
+      }
+
+      // Part 5.B: Encrypt tekst
+      function encryptText() {
+        const text = document.getElementById("textInput").value;
+        const btn = document.getElementById("btnEncrypt");
+        const resultDiv = document.getElementById("result-encrypt");
+
+        if (!text.trim()) {
+          alert("Voer eerst tekst in!");
+          return;
+        }
+
+        btn.innerHTML = '🔒 Encrypting <span class="loading"></span>';
+        btn.disabled = true;
+
+        fetch("/encrypt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text }),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            resultDiv.classList.add("show");
+
+            if (data.success) {
+              lastCiphertext = data.ciphertext;
+              resultDiv.innerHTML = `
+                        <h3 class="success">✓ Text Successfully Encrypted</h3>
+                        <p><strong>Original:</strong> ${data.original_text}</p>
+                        <p><strong>Encrypted (ciphertext):</strong></p>
+                        <pre>${data.ciphertext}</pre>
+                        <p style="margin-top: 10px; color: #64748b; font-size: 0.9em;">
+                            💡 Klik op "Decrypt" om de tekst weer te ontsleutelen
+                        </p>
+                    `;
+            } else {
+              resultDiv.innerHTML = `
+                        <h3 class="error">✗ Encryption Failed</h3>
+                        <p>${data.error}</p>
+                    `;
+            }
+          })
+          .catch((error) => {
+            resultDiv.classList.add("show");
+            resultDiv.innerHTML = `
+                    <h3 class="error">✗ Error</h3>
+                    <p>${error.message}</p>
+                `;
+          })
+          .finally(() => {
+            btn.innerHTML = "🔒 Encrypt";
+            btn.disabled = false;
+          });
+      }
+
+      // Bonus: Decrypt tekst
+      function decryptText() {
+        const btn = document.getElementById("btnDecrypt");
+        const resultDiv = document.getElementById("result-encrypt");
+
+        if (!lastCiphertext) {
+          alert("Versleutel eerst een tekst!");
+          return;
+        }
+
+        btn.innerHTML = '🔓 Decrypting <span class="loading"></span>';
+        btn.disabled = true;
+
+        fetch("/decrypt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ciphertext: lastCiphertext }),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            resultDiv.classList.add("show");
+
+            if (data.success) {
+              resultDiv.innerHTML = `
+                        <h3 class="success">✓ Text Successfully Decrypted</h3>
+                        <p><strong>Decrypted text:</strong> ${data.plaintext}</p>
+                    `;
+            } else {
+              resultDiv.innerHTML = `
+                        <h3 class="error">✗ Decryption Failed</h3>
+                        <p>${data.error}</p>
+                    `;
+            }
+          })
+          .catch((error) => {
+            resultDiv.classList.add("show");
+            resultDiv.innerHTML = `
+                    <h3 class="error">✗ Error</h3>
+                    <p>${error.message}</p>
+                `;
+          })
+          .finally(() => {
+            btn.innerHTML = "🔓 Decrypt";
+            btn.disabled = false;
+          });
+      }
+
+      // Enter key support voor input veld
+      document
+        .getElementById("textInput")
+        .addEventListener("keypress", function (e) {
+          if (e.key === "Enter") {
+            encryptText();
+          }
+        });
+    </script>
+  </body>
+</html>
